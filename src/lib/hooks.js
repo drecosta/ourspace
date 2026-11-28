@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { auth, listen, setPresence } from '../firebase/app'
+import { auth, listen, setPresence, stamp, write } from '../firebase/app'
 import { onAuthStateChanged } from 'firebase/auth'
 import { toList } from './utils'
 
@@ -72,9 +72,9 @@ export function useAuthProfile() {
       clearTimeout(timer)
       timer = setTimeout(() => {
         if (!active) return
-        setSession((previous) => (previous.loading ? { ...previous, loading: false } : previous))
+        setSession((previous) => (previous.loading ? { ...previous, user: previous.user || auth.currentUser, loading: false } : previous))
         setError((previous) => previous || 'Connection timed out. Check the internet connection and your Firebase rules, then try again.')
-      }, 12000)
+      }, 8000)
     }
 
     armTimeout()
@@ -90,10 +90,31 @@ export function useAuthProfile() {
       }
       setSession({ user, profile: null, loading: true })
       setError('')
-      cleanup.current = listen(`users/${user.uid}`, (snapshot) => {
+      cleanup.current = listen(`users/${user.uid}`, async (snapshot) => {
+        if (!active) return
+        let profile = snapshot.val()
+        if (!profile) {
+          profile = {
+            name: user.displayName || user.email?.split('@')[0] || 'Member',
+            email: user.email || '',
+            photoURL: user.photoURL || '',
+            householdId: null,
+            createdAt: stamp(),
+            preferences: { theme: 'light', notifications: true, currency: 'ZAR', accent: 'sage' },
+          }
+          try {
+            await write(`users/${user.uid}`, profile)
+          } catch {
+            if (!active) return
+            clearTimeout(timer)
+            setError('Could not create your profile. Check that the database rules are published.')
+            setSession({ user, profile: null, loading: false })
+            return
+          }
+        }
         if (!active) return
         clearTimeout(timer)
-        setSession({ user, profile: snapshot.val() || null, loading: false })
+        setSession({ user, profile, loading: false })
         setError('')
       }, (err) => {
         if (!active) return
