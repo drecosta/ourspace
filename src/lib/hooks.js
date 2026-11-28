@@ -65,6 +65,7 @@ export function useAuthProfile() {
 
   useEffect(() => {
     let active = true
+    let started = false
     let unsubscribeAuth = () => {}
     let timer
 
@@ -74,20 +75,15 @@ export function useAuthProfile() {
         if (!active) return
         setSession((previous) => (previous.loading ? { ...previous, user: previous.user || auth.currentUser, loading: false } : previous))
         setError((previous) => previous || 'Connection timed out. Check the internet connection and your Firebase rules, then try again.')
-      }, 8000)
+      }, 10000)
     }
 
-    armTimeout()
-    unsubscribeAuth = onAuthStateChanged(auth, (user) => {
-      if (!active) return
+    const start = (user) => {
+      if (!active || !user || started) return
+      started = true
+      clearTimeout(timer)
       cleanup.current?.()
       cleanup.current = null
-      clearTimeout(timer)
-      if (!user) {
-        setSession({ user: null, profile: null, loading: false })
-        setError('')
-        return
-      }
       setSession({ user, profile: null, loading: true })
       setError('')
       cleanup.current = listen(`users/${user.uid}`, async (snapshot) => {
@@ -123,6 +119,21 @@ export function useAuthProfile() {
         setSession({ user, profile: null, loading: false })
       })
       armTimeout()
+    }
+
+    armTimeout()
+    unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      if (!active) return
+      if (!user) {
+        started = true
+        clearTimeout(timer)
+        cleanup.current?.()
+        cleanup.current = null
+        setSession({ user: null, profile: null, loading: false })
+        setError('')
+        return
+      }
+      start(user)
     }, (err) => {
       if (!active) return
       clearTimeout(timer)
@@ -130,9 +141,21 @@ export function useAuthProfile() {
       setSession({ user: null, profile: null, loading: false })
     })
 
+    const bootstrap = setTimeout(() => {
+      if (!active || started) return
+      const current = auth.currentUser
+      if (current) start(current)
+      else {
+        started = true
+        setSession({ user: null, profile: null, loading: false })
+        setError('')
+      }
+    }, 2500)
+
     return () => {
       active = false
       clearTimeout(timer)
+      clearTimeout(bootstrap)
       unsubscribeAuth()
       cleanup.current?.()
     }

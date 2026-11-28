@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth, browserLocalPersistence, setPersistence } from 'firebase/auth'
+import { getAuth } from 'firebase/auth'
 import {
   getDatabase, ref, set, update, push, remove, onValue, get, query,
   orderByChild, equalTo, serverTimestamp, onDisconnect,
@@ -9,7 +9,6 @@ import { firebaseConfig } from './config'
 export const app = initializeApp(firebaseConfig)
 export const auth = getAuth(app)
 export const db = getDatabase(app)
-setPersistence(auth, browserLocalPersistence).catch(() => {})
 
 export const dbRef = (path) => ref(db, path)
 export const write = (path, value) => set(dbRef(path), value)
