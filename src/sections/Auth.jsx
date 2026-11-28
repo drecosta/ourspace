@@ -27,6 +27,28 @@ const features = [
   { icon: HeartHandshake, label: 'Little notes that make everyday better' },
 ]
 
+function friendlyError(err) {
+  switch (err?.code) {
+    case 'auth/unauthorized-domain':
+      return 'Add drecosta.github.io to Firebase → Authentication → Settings → Authorized domains, then try again.'
+    case 'auth/operation-not-allowed':
+      return 'Email/Password sign-in is switched off. Enable it in Firebase → Authentication → Sign-in method.'
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+      return 'That email or password is incorrect.'
+    case 'auth/user-not-found':
+      return 'No account exists for that email yet. Create one first.'
+    case 'auth/email-already-in-use':
+      return 'That email already has an account. Sign in instead.'
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Wait a little and try again.'
+    case 'auth/network-request-failed':
+      return 'Network error. Check your connection and try again.'
+    default:
+      return err?.message || 'Something went wrong'
+  }
+}
+
 export function AuthScreen() {
   const [mode, setMode] = useState('login')
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' })
@@ -43,7 +65,7 @@ export function AuthScreen() {
     if (mode === 'forgot') {
       setBusy(true)
       try { await sendPasswordResetEmail(auth, form.email.trim()); setSent(true) }
-      catch (err) { setError(err.message) }
+      catch (err) { setError(friendlyError(err)) }
       finally { setBusy(false) }
       return
     }
@@ -68,7 +90,7 @@ export function AuthScreen() {
         await signInWithEmailAndPassword(auth, form.email.trim(), form.password)
       }
     } catch (err) {
-      setError(err?.message || 'Something went wrong')
+      setError(friendlyError(err))
     } finally { setBusy(false) }
   }
 

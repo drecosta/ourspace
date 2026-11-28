@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertCircle } from 'lucide-react'
+import { AlertCircle, RotateCcw } from 'lucide-react'
 import { signOut } from 'firebase/auth'
 import { auth, listen } from './firebase/app'
 import { useAuthProfile, useHouseholdData, usePresence } from './lib/hooks'
@@ -15,6 +15,7 @@ import Settings from './sections/Settings'
 import {
   BudgetForm, ContributionForm, EventForm, NoteForm, SavingsForm, TaskForm, TransactionForm,
 } from './components/Forms'
+import { Button } from './components/UI'
 import { monthKey } from './lib/utils'
 
 const SECTIONS = ['home', 'calendar', 'notes', 'budget', 'tasks', 'settings']
@@ -24,7 +25,7 @@ const currentSection = () => {
 }
 
 export default function App() {
-  const { user, profile, loading: authLoading, error: authError } = useAuthProfile()
+  const { user, profile, loading: authLoading, error: authError, retry } = useAuthProfile()
   const householdId = profile?.householdId
   const { data, loading: dataLoading, error: dataError } = useHouseholdData(householdId)
   const [section, setSection] = useState(currentSection)
@@ -85,6 +86,7 @@ export default function App() {
   }), [user, profile, me, partner, meta, householdId, data, section, connected])
 
   if (authLoading) return <LoadingScreen label="Opening your space…" />
+  if (authError && !profile) return <ErrorScreen message={authError} onRetry={retry} />
   if (!user) return <AuthScreen />
   if (!profile) return <LoadingScreen label="Loading your profile…" />
   if (!householdId) return <HouseholdSetup user={user} profile={profile} onLogout={() => signOut(auth)} />
@@ -123,7 +125,28 @@ function LoadingScreen({ label }) {
       <div className="center">
         <span className="brand__mark" style={{ margin: '0 auto 18px' }}><AlertCircle size={19} /></span>
         <p className="muted">{label}</p>
+        <button type="button" className="card__link" style={{ marginTop: 12 }} onClick={() => window.location.reload()}>Reload page</button>
       </div>
+    </div>
+  )
+}
+
+function ErrorScreen({ message, onRetry }) {
+  return (
+    <div className="auth-screen">
+      <main className="auth-panel">
+        <div className="auth-card">
+          <span className="brand__mark" style={{ marginBottom: 22 }}><AlertCircle size={19} /></span>
+          <h1>Couldn't open your space</h1>
+          <p>Firebase did not finish connecting. This is usually a connection issue, a database rule, or a missing authorised domain.</p>
+          <div className="auth-error">{message}</div>
+          <div className="stack" style={{ gap: 9 }}>
+            <Button className="btn--block" icon={RotateCcw} onClick={onRetry}>Try again</Button>
+            <Button variant="secondary" className="btn--block" onClick={() => window.location.reload()}>Reload page</Button>
+          </div>
+          <div className="auth-note">On GitHub Pages: add <strong>drecosta.github.io</strong> under Firebase → Authentication → Settings → Authorized domains. Also paste the database rules into Realtime Database → Rules.</div>
+        </div>
+      </main>
     </div>
   )
 }

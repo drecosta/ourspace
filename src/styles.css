@@ -491,6 +491,9 @@ a { color: var(--sage-deep); }
   .dropdown { width: calc(100vw - 28px); max-width: calc(100vw - 28px); }
   .auth-screen { grid-template-columns: 1fr; }
   .auth-art { display: none; }
+  button, a, input, select, textarea { touch-action: manipulation; }
+  .icon-btn { min-width: 42px; min-height: 42px; }
+  .bottom-nav__item { min-height: 48px; }
 }
 @media (max-width: 680px) {
   .topbar { gap: 8px; }
@@ -523,6 +526,9 @@ a { color: var(--sage-deep); }
   .chart__value { font-size: 9px; }
   .tx-row__actions { opacity: 1; }
   .task-row__actions { opacity: 1; }
+  .auth-panel { padding: 28px 18px; }
+  .auth-card h1 { font-size: 26px; }
+  .modal__footer .btn { flex: 1; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }

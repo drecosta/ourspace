@@ -60,29 +60,62 @@ export function usePresence(householdId, uid) {
 export function useAuthProfile() {
   const [session, setSession] = useState({ user: null, profile: null, loading: true })
   const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   const cleanup = useRef(null)
 
   useEffect(() => {
-    const unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+    let active = true
+    let unsubscribeAuth = () => {}
+    let timer
+
+    const armTimeout = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (!active) return
+        setSession((previous) => (previous.loading ? { ...previous, loading: false } : previous))
+        setError((previous) => previous || 'Connection timed out. Check the internet connection and your Firebase rules, then try again.')
+      }, 12000)
+    }
+
+    armTimeout()
+    unsubscribeAuth = onAuthStateChanged(auth, (user) => {
+      if (!active) return
       cleanup.current?.()
       cleanup.current = null
+      clearTimeout(timer)
       if (!user) {
         setSession({ user: null, profile: null, loading: false })
+        setError('')
         return
       }
       setSession({ user, profile: null, loading: true })
+      setError('')
       cleanup.current = listen(`users/${user.uid}`, (snapshot) => {
+        if (!active) return
+        clearTimeout(timer)
         setSession({ user, profile: snapshot.val() || null, loading: false })
+        setError('')
       }, (err) => {
-        setError(err?.message || 'Unable to load profile')
+        if (!active) return
+        clearTimeout(timer)
+        setError(err?.message || 'Unable to load your profile')
         setSession({ user, profile: null, loading: false })
       })
+      armTimeout()
     }, (err) => {
+      if (!active) return
+      clearTimeout(timer)
       setError(err?.message || 'Authentication failed')
       setSession({ user: null, profile: null, loading: false })
     })
-    return () => { unsubscribeAuth(); cleanup.current?.() }
-  }, [])
 
-  return { ...session, error }
+    return () => {
+      active = false
+      clearTimeout(timer)
+      unsubscribeAuth()
+      cleanup.current?.()
+    }
+  }, [attempt])
+
+  return { ...session, error, retry: () => setAttempt((value) => value + 1) }
 }
