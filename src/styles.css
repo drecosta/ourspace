@@ -488,6 +488,7 @@ a { color: var(--sage-deep); }
   .fab-menu { right: 18px; bottom: calc(140px + env(safe-area-inset-bottom)); }
   .toast-stack { bottom: calc(90px + env(safe-area-inset-bottom)); right: 16px; left: 16px; }
   .toast { min-width: 0; width: 100%; }
+  .dropdown { width: calc(100vw - 28px); max-width: calc(100vw - 28px); }
   .auth-screen { grid-template-columns: 1fr; }
   .auth-art { display: none; }
 }
