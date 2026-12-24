@@ -18,29 +18,29 @@ const COLLECTIONS = [
 
 export function useHouseholdData(householdId) {
   const [data, setData] = useState({})
-  const [loading, setLoading] = useState(Boolean(householdId))
+  const [readyId, setReadyId] = useState(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
     if (!householdId) {
       setData({})
-      setLoading(false)
       return undefined
     }
-    setLoading(true)
     setError('')
     const unsubscribes = COLLECTIONS.map((key) =>
       listen(`households/${householdId}/${key}`, (snapshot) => {
         setData((previous) => ({ ...previous, [key]: toList(snapshot) }))
       }, (err) => setError(err?.message || 'Unable to sync household data'))
     )
-    const timer = setTimeout(() => setLoading(false), 1200)
+    const timer = setTimeout(() => setReadyId(householdId), 1200)
     return () => {
       unsubscribes.forEach((unsubscribe) => unsubscribe())
       clearTimeout(timer)
     }
   }, [householdId])
 
+  // Derived, so the first render with a new household is already "loading" and the app never flashes empty
+  const loading = Boolean(householdId) && readyId !== householdId
   return useMemo(() => ({ data, loading, error }), [data, loading, error])
 }
 

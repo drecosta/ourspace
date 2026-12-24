@@ -2,6 +2,18 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { createPortal } from 'react-dom'
 import { AlertTriangle, Check, Info, X } from 'lucide-react'
 
+/* Two circles sharing a space: the OURSPACE mark, also drawn large as a backdrop */
+export function BrandMark({ large = false }) {
+  const size = large ? 28 : 22
+  return (
+    <span className={`brand__mark ${large ? 'brand__mark--lg' : ''}`} aria-hidden="true">
+      <svg width={size} height={size} viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.7">
+        <circle cx="7.6" cy="11" r="5.6" /><circle cx="14.4" cy="11" r="5.6" />
+      </svg>
+    </span>
+  )
+}
+
 const ToastContext = createContext(null)
 
 export function ToastProvider({ children }) {
@@ -122,22 +134,21 @@ export function Toggle({ checked, onChange, label, description }) {
   )
 }
 
-export function Card({ children, className = '', onClick, title, action, icon: Icon, subtitle }) {
-  const Tag = onClick ? 'button' : 'div'
+export function Card({ children, className = '', title, action, badge, subtitle, style }) {
   return (
-    <Tag className={`card ${onClick ? 'card--clickable' : ''} ${className}`} onClick={onClick} type={onClick ? 'button' : undefined}>
-      {(title || action || Icon) && (
+    <section className={`card ${className}`} style={style}>
+      {(title || action) && (
         <div className="card__head">
-          {Icon && <span className="card__icon"><Icon size={18} /></span>}
           <div className="card__heading">
             <h3>{title}</h3>
             {subtitle && <p>{subtitle}</p>}
           </div>
+          {badge}
           {action}
         </div>
       )}
       {children}
-    </Tag>
+    </section>
   )
 }
 
@@ -152,7 +163,7 @@ export function EmptyState({ icon: Icon, title, message, action }) {
   )
 }
 
-export function ProgressBar({ value, color, label, tone = 'sage', height = 8 }) {
+export function ProgressBar({ value, color, label, tone = 'sage', height = 6 }) {
   const percent = Math.max(0, Math.min(100, Number(value) || 0))
   return (
     <div className="progress-wrap">
@@ -164,10 +175,10 @@ export function ProgressBar({ value, color, label, tone = 'sage', height = 8 }) 
   )
 }
 
-export function Avatar({ name = '', src, size = 36, color, online, className = '' }) {
+export function Avatar({ name = '', src, size = 36, color, online, className = '', style }) {
   const initials = name.split(' ').filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?'
   return (
-    <span className={`avatar ${className}`} style={{ width: size, height: size, fontSize: size * 0.36, background: color || '#DCE5DA' }} title={name}>
+    <span className={`avatar ${className}`} style={{ width: size, height: size, fontSize: size * 0.36, background: color, ...style }} title={name}>
       {src ? <img src={src} alt={name} /> : initials}
       {online !== undefined && <i className={`avatar__dot ${online ? 'online' : ''}`} />}
     </span>
@@ -178,9 +189,9 @@ export function Badge({ children, tone = 'neutral', className = '' }) {
   return <span className={`badge badge--${tone} ${className}`}>{children}</span>
 }
 
-export function Tabs({ tabs, active, onChange, className = '' }) {
+export function Tabs({ tabs, active, onChange, className = '', style }) {
   return (
-    <div className={`tabs ${className}`} role="tablist">
+    <div className={`tabs ${className}`} style={style} role="tablist">
       {tabs.map((tab) => (
         <button type="button" role="tab" aria-selected={active === tab.id} key={tab.id}
           className={`tabs__item ${active === tab.id ? 'is-active' : ''}`} onClick={() => onChange(tab.id)}>
@@ -193,18 +204,35 @@ export function Tabs({ tabs, active, onChange, className = '' }) {
   )
 }
 
+export function Countdown({ days, title, meta }) {
+  return (
+    <div className="countdown">
+      <span className="countdown__days">{days}<small>{days === 1 ? 'day' : 'days'}</small></span>
+      <span className="countdown__text"><strong>{title}</strong><small>{meta}</small></span>
+    </div>
+  )
+}
+
 export function Skeleton({ className = '' }) {
   return <div className={`skeleton ${className}`} />
 }
 
-export function PageHeader({ title, subtitle, actions }) {
+/* The full-width colour band that opens every section. Cards below it rise up over its edge. */
+export function Stage({ title, subtitle, actions, children, className = '' }) {
   return (
-    <div className="page-header">
-      <div>
-        <h1>{title}</h1>
-        {subtitle && <p>{subtitle}</p>}
+    <header className={`stage ${className}`}>
+      <div className="stage__inner">
+        {(title || actions) && (
+          <div className="stage__head">
+            <div>
+              <h1>{title}</h1>
+              {subtitle && <p className="stage__sub">{subtitle}</p>}
+            </div>
+            {actions && <div className="stage__actions">{actions}</div>}
+          </div>
+        )}
+        {children}
       </div>
-      {actions && <div className="page-header__actions">{actions}</div>}
-    </div>
+    </header>
   )
 }

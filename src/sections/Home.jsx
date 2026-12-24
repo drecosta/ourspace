@@ -1,16 +1,15 @@
 import { useState } from 'react'
 import {
-  CalendarDays, CheckCircle2, ChevronRight, Heart, ListTodo, NotebookPen,
-  PiggyBank, Plus, Receipt, Send, Sparkles, Wallet,
+  ArrowRight, CalendarDays, CheckCircle2, ListTodo, NotebookPen, PiggyBank, Receipt, Send, Sparkles, Wallet,
 } from 'lucide-react'
 import { patch } from '../firebase/app'
 import { useApp } from '../lib/context'
 import {
   DAILY_QUESTIONS, EVENT_CATEGORIES, categoryMeta, clamp, dateKey, daysUntil,
-  formatDate, money, relativeTime, sum, timeLabel,
+  formatDate, money, relativeTime, sum, timeLabel, untilLabel,
 } from '../lib/utils'
 import {
-  Avatar, Button, Card, EmptyState, Input, PageHeader, ProgressBar, useToast,
+  Avatar, Badge, Button, Card, EmptyState, Input, ProgressBar, Stage, useToast,
 } from '../components/UI'
 
 const INSPIRATIONS = [
@@ -23,8 +22,33 @@ const INSPIRATIONS = [
 
 const ACTIVITY_ICONS = { calendar: CalendarDays, notebook: NotebookPen, wallet: Wallet, check: CheckCircle2, piggy: PiggyBank, sparkles: Sparkles }
 
+const QUICK_ACTIONS = [
+  { label: 'Event', icon: CalendarDays, type: 'event' },
+  { label: 'Note', icon: NotebookPen, type: 'note' },
+  { label: 'Expense', icon: Receipt, type: 'expense' },
+  { label: 'Task', icon: ListTodo, type: 'task' },
+]
+
+/* Who is carrying what: open tasks for each of you, and the ones you share in the middle */
+function SharedCircles({ mine, both, theirs, partnerName, onOpen }) {
+  return (
+    <button type="button" className="circles" onClick={onOpen} aria-label={`Open tasks: ${mine} yours, ${both} shared, ${theirs} for ${partnerName}`}>
+      <svg viewBox="0 0 440 270" aria-hidden="true">
+        <circle className="circles__side" cx="137" cy="135" r="133" />
+        <circle className="circles__side" cx="303" cy="135" r="133" />
+        <path className="circles__both" d="M220 31.1a133 133 0 0 1 0 207.8a133 133 0 0 1 0-207.8Z" />
+      </svg>
+      <span className="circles__label" style={{ left: '18%' }}><strong>{mine}</strong>You</span>
+      <span className="circles__label circles__label--both" style={{ left: '50%' }}><strong>{both}</strong>Together</span>
+      <span className="circles__label" style={{ left: '82%' }}><strong>{theirs}</strong>{partnerName}</span>
+    </button>
+  )
+}
+
+const More = ({ children, onClick }) => <button type="button" className="card__link" onClick={onClick}>{children} <ArrowRight size={14} /></button>
+
 export default function Home() {
-  const { data, me, partner, household, navigate, openForm } = useApp()
+  const { data, me, partner, navigate, openForm } = useApp()
   const toast = useToast()
   const today = dateKey()
   const [answer, setAnswer] = useState('')
@@ -36,10 +60,14 @@ export default function Home() {
   const activity = data.activity || []
   const partnerOnline = Boolean((data.presence || []).find((p) => p.id === partner?.uid)?.online)
   const firstName = (me?.name || 'there').split(' ')[0]
+  const partnerFirst = partner?.name?.split(' ')[0] || 'Partner'
 
-  const todayTasks = tasks.filter((task) => !task.completed && (!task.dueDate || task.dueDate === today))
-  const outstanding = tasks.filter((task) => !task.completed && task.dueDate && task.dueDate < today)
-  const upcoming = events.filter((event) => event.startDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate)).slice(0, 4)
+  const open = tasks.filter((task) => !task.completed)
+  const todayTasks = open.filter((task) => !task.dueDate || task.dueDate === today)
+  const outstanding = open.filter((task) => task.dueDate && task.dueDate < today)
+  const focusTasks = [...outstanding, ...todayTasks]
+  const ahead = events.filter((event) => event.startDate >= today).sort((a, b) => `${a.startDate}${a.startTime || ''}`.localeCompare(`${b.startDate}${b.startTime || ''}`))
+  const upcoming = ahead.slice(0, 4)
   const recentNotes = [...notes].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 3)
   const unreadNotes = notes.filter((note) => note.author === partner?.uid && !note.read && note.kind === 'partner')
   const month = today.slice(0, 7)
@@ -51,11 +79,9 @@ export default function Home() {
   const spentPercent = limit ? clamp((expenses / limit) * 100) : 0
   const recentExpenses = monthTx.filter((item) => item.kind === 'expense').sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 3)
   const questionIndex = Math.floor(new Date(`${today}T00:00:00`).getTime() / 86400000) % DAILY_QUESTIONS.length
-  const question = DAILY_QUESTIONS[questionIndex]
-  const questionRecord = (data.questions || []).find((item) => item.id === today)
-  const answers = questionRecord?.answers || {}
-  const inspiration = INSPIRATIONS[questionIndex % INSPIRATIONS.length]
-  const nextImportant = events.filter((event) => event.important || ['birthday', 'anniversary'].includes(event.category)).filter((event) => event.startDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
+  const answers = (data.questions || []).find((item) => item.id === today)?.answers || {}
+  const nextImportant = ahead.find((event) => event.important || ['birthday', 'anniversary'].includes(event.category))
+  const countdown = nextImportant ? Math.max(0, daysUntil(nextImportant.startDate)) : 0
 
   const saveAnswer = async (event) => {
     event.preventDefault()
@@ -67,141 +93,129 @@ export default function Home() {
     } catch (err) { toast(err.message, 'error') }
   }
 
-  const quickActions = [
-    { label: 'Add event', icon: CalendarDays, type: 'event' },
-    { label: 'Write note', icon: NotebookPen, type: 'note' },
-    { label: 'Add expense', icon: Receipt, type: 'expense' },
-    { label: 'Create task', icon: ListTodo, type: 'task' },
-  ]
-
   return (
     <>
-      <PageHeader title="Home" subtitle="Your shared life at a glance." />
-      <div className="grid grid--hero" style={{ marginBottom: 18 }}>
-        <div className="hero-card">
-          <span className="hero-card__eyebrow">{new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-          <h1>Hello, {firstName}.</h1>
-          <p>{partner ? `${partner.name} is ${partnerOnline ? 'online right now' : 'away at the moment'}.` : 'Invite your partner to share this space.'} Everything you two need is right here — calm, clear and up to date.</p>
-          <div className="hero-card__actions">
-            {quickActions.map(({ label, icon: Icon, type }) => <Button key={type} size="sm" variant={type === 'event' ? 'primary' : 'secondary'} icon={Icon} onClick={() => openForm(type)}>{label}</Button>)}
+      <Stage className="stage--home">
+        <div className="stage__split">
+          <div>
+            <p className="stage__sub">{new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+            <h1>Hello,<br />{firstName}.</h1>
+            <p className="stage__sub">{partner ? `${partnerFirst} is ${partnerOnline ? 'online right now' : 'away at the moment'}.` : 'Invite your partner to share this space.'}</p>
+            <div className="stage__actions">
+              {QUICK_ACTIONS.map(({ label, icon, type }) => <Button key={type} variant={type === 'event' ? 'pop' : 'glass'} icon={icon} aria-label={`Add ${label.toLowerCase()}`} onClick={() => openForm(type)}>{label}</Button>)}
+            </div>
+          </div>
+          <div className="stage__figure">
+            <SharedCircles partnerName={partnerFirst} onOpen={() => navigate('tasks')}
+              mine={open.filter((task) => task.assignee === me?.uid).length}
+              both={open.filter((task) => task.assignee === 'both').length}
+              theirs={open.filter((task) => partner && task.assignee === partner.uid).length} />
+            <p>Open tasks between you</p>
           </div>
         </div>
-        <Card title="Today with us" subtitle={formatDate(today, { weekday: 'long', day: 'numeric', month: 'long' })} icon={Sparkles}>
-          <div className="stat-grid">
-            <div className="stat"><span className="stat__label">Today's tasks</span><span className="stat__value">{todayTasks.length}</span><span className="stat__foot">Waiting on you two</span></div>
-            <div className="stat"><span className="stat__label">Overdue</span><span className={`stat__value ${outstanding.length ? 'text-danger' : ''}`}>{outstanding.length}</span><span className="stat__foot">Need attention</span></div>
-            <div className="stat"><span className="stat__label">Unread notes</span><span className="stat__value">{unreadNotes.length}</span><span className="stat__foot">From {partner?.name?.split(' ')[0] || 'partner'}</span></div>
-            <div className="stat"><span className="stat__label">Events ahead</span><span className="stat__value">{events.filter((e) => e.startDate >= today).length}</span><span className="stat__foot">On the calendar</span></div>
-          </div>
-          <div className="divider" />
-          <div className="row"><Avatar name={me?.name} src={me?.photoURL} size={30} online /><Avatar name={partner?.name} src={partner?.photoURL} size={30} online={partnerOnline} style={{ marginLeft: -8 }} /><span className="tiny muted">{household?.name || 'Our household'} · {data.members?.length || 1} members</span></div>
+      </Stage>
+
+      <div className="sheet bento">
+        <Card className={nextImportant ? 'span-5' : 'span-7'} title="Coming up" action={<More onClick={() => navigate('calendar')}>{ahead.length > 4 ? `All ${ahead.length}` : 'Calendar'}</More>}>
+          {upcoming.length === 0 ? <EmptyState icon={CalendarDays} title="Nothing scheduled" message="Enjoy the open space." /> : (
+            <div className="agenda">
+              {upcoming.map((event) => (
+                <button type="button" className="agenda__row" key={event.id} style={{ '--cat': categoryMeta(event.category, EVENT_CATEGORIES).color }} onClick={() => navigate('calendar')}>
+                  <span className="date-block"><strong>{formatDate(event.startDate, { day: 'numeric' })}</strong>{formatDate(event.startDate, { month: 'short' })}</span>
+                  <span className="agenda__text"><strong>{event.title}</strong><small>{untilLabel(event.startDate)} · {timeLabel(event.startTime) || 'All day'}</small></span>
+                </button>
+              ))}
+            </div>
+          )}
         </Card>
-      </div>
 
-      <div className="grid grid--dashboard">
-        <div className="stack">
-          <Card title="Coming up" subtitle="Your next shared plans" icon={CalendarDays} action={<button type="button" className="card__link" onClick={() => navigate('calendar')}>Calendar <ChevronRight size={13} /></button>}>
-            {upcoming.length === 0 ? <EmptyState icon={CalendarDays} title="Nothing scheduled" message="Enjoy the open space." /> : (
-              <div className="mini-list">
-                {upcoming.map((event) => (
-                  <button type="button" className="mini-item" key={event.id} style={{ width: '100%' }} onClick={() => navigate('calendar')}>
-                    <span className="mini-item__dot" style={{ background: categoryMeta(event.category, EVENT_CATEGORIES).color }} />
-                    <span style={{ minWidth: 0 }}><strong>{event.title}</strong><small>{formatDate(event.startDate)} · {timeLabel(event.startTime) || 'All day'}</small></span>
-                    <span className="mini-item__end">{daysUntil(event.startDate) === 0 ? 'Today' : `${daysUntil(event.startDate)}d`}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </Card>
+        {nextImportant && (
+          <button type="button" className="card card--pop span-3 countdown-tile" onClick={() => navigate('calendar')}>
+            <span className="countdown-tile__n">{countdown}</span>
+            <span><strong>{countdown === 1 ? 'day' : 'days'} until</strong>{nextImportant.title}<small>{formatDate(nextImportant.startDate, { weekday: 'long', day: 'numeric', month: 'long' })}</small></span>
+          </button>
+        )}
 
-          <Card title="Today's tasks" subtitle="A little progress goes a long way" icon={ListTodo} action={<button type="button" className="card__link" onClick={() => navigate('tasks')}>All tasks <ChevronRight size={13} /></button>}>
-            {todayTasks.length === 0 ? <EmptyState icon={CheckCircle2} title="You're all caught up" message="No tasks needing attention today." /> : (
-              <div className="stack" style={{ gap: 8 }}>
-                {todayTasks.slice(0, 4).map((task) => (
-                  <div className="mini-item" key={task.id}>
-                    <span className={`mini-item__dot`} style={{ background: task.priority === 'high' ? '#C47A78' : task.priority === 'low' ? '#9BA89D' : '#7D94A9' }} />
-                    <span style={{ minWidth: 0 }}><strong>{task.title}</strong><small>{task.assignee === 'both' ? 'Both of us' : task.assignee === me?.uid ? 'Your task' : partner?.name}</small></span>
+        <Card className={nextImportant ? 'span-4' : 'span-5'} title="Money this month" action={<More onClick={() => navigate('budget')}>Budget</More>}>
+          <div className="figure">{money(expenses)}</div>
+          <p className="muted" style={{ marginBottom: 14 }}>spent{limit ? ` of ${money(limit)}` : ', no limit set'} · {money(income)} in</p>
+          <ProgressBar value={spentPercent} height={10} tone={limit && expenses > limit ? 'danger' : spentPercent > 80 ? 'amber' : 'sage'} />
+          <div className="plain-rows">
+            {recentExpenses.map((item) => <div key={item.id}><span className="truncate">{item.title}</span><strong>{money(item.amount)}</strong></div>)}
+          </div>
+        </Card>
+
+        <Card className="span-7" title="On the fridge" action={<More onClick={() => navigate('notes')}>Notes</More>} badge={unreadNotes.length > 0 && <Badge tone="pop">{unreadNotes.length} new from {partnerFirst}</Badge>}>
+          {recentNotes.length === 0 ? <EmptyState icon={NotebookPen} title="No notes yet" message="Leave the first one." /> : (
+            <div className="fridge">
+              {recentNotes.map((note) => (
+                <button type="button" key={note.id} className="sticky note-tone" style={{ '--note': note.color || '#F7F4EE' }} onClick={() => navigate('notes')}>
+                  <strong>{note.title}</strong><span>{note.body}</span><small>{note.authorName?.split(' ')[0] || 'Someone'} · {relativeTime(note.createdAt)}</small>
+                </button>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card className="span-5 card--tint" title="Question of the day">
+          <p className="question">{DAILY_QUESTIONS[questionIndex]}</p>
+          <div className="answers">
+            <div><Avatar name={me?.name} src={me?.photoURL} size={34} /><p className={answers[me?.uid] ? '' : 'muted'}>{answers[me?.uid] || 'You have not answered yet'}</p></div>
+            <div><Avatar name={partnerFirst} src={partner?.photoURL} size={34} /><p className={answers[partner?.uid] ? '' : 'muted'}>{answers[partner?.uid] || `${partnerFirst} has not answered yet`}</p></div>
+          </div>
+          <form className="row" onSubmit={saveAnswer}>
+            <Input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Your answer…" aria-label="Daily question answer" />
+            <Button type="submit" className="btn--round" icon={Send} disabled={!answer.trim()} aria-label="Save answer" />
+          </form>
+        </Card>
+
+        <Card className="span-4" title="For today" action={<More onClick={() => navigate('tasks')}>All tasks</More>}>
+          {focusTasks.length === 0 ? <EmptyState icon={CheckCircle2} title="You're all caught up" message="No tasks needing attention today." /> : (
+            <div className="plain-rows plain-rows--tall">
+              {focusTasks.slice(0, 5).map((task) => (
+                <div key={task.id}>
+                  <span><strong>{task.title}</strong><small>{task.assignee === 'both' ? 'Both of us' : task.assignee === me?.uid ? 'Yours' : partnerFirst}</small></span>
+                  {task.dueDate && task.dueDate < today && <Badge tone="danger">Overdue</Badge>}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card className="span-4" title="Saving for" action={<More onClick={() => navigate('budget')}>Goals</More>}>
+          {goals.length === 0 ? <EmptyState icon={PiggyBank} title="No goals yet" message="Start saving for something you both want." /> : (
+            <div className="stack">
+              {goals.slice(0, 3).map((goal) => {
+                const saved = sum(Object.values(goal.contributions || {}))
+                return (
+                  <div className="goal-line" key={goal.id}>
+                    <span className="goal-line__icon">{goal.emoji || '🎯'}</span>
+                    <div><strong>{goal.title}</strong><ProgressBar value={clamp((saved / (Number(goal.target) || 1)) * 100)} height={8} /><small>{money(saved)} of {money(goal.target)}</small></div>
                   </div>
-                ))}
-              </div>
-            )}
-          </Card>
-
-          <Card title="Recent notes" subtitle="Words from around the house" icon={NotebookPen} action={<button type="button" className="card__link" onClick={() => navigate('notes')}>Notes <ChevronRight size={13} /></button>}>
-            {recentNotes.length === 0 ? <EmptyState icon={NotebookPen} title="No notes yet" message="Leave the first one." /> : (
-              <div className="stack" style={{ gap: 9 }}>
-                {recentNotes.map((note) => (
-                  <button type="button" key={note.id} className="mini-item" style={{ width: '100%', background: note.color || 'var(--surface-alt)' }} onClick={() => navigate('notes')}>
-                    <span className="mini-item__dot" style={{ background: '#c8b89a' }} />
-                    <span style={{ minWidth: 0 }}><strong>{note.title}</strong><small>{note.body?.slice(0, 62)}{note.body?.length > 62 ? '…' : ''}</small></span>
-                    <span className="mini-item__end">{relativeTime(note.createdAt)}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </Card>
-        </div>
-
-        <div className="stack">
-          <Card title="Money this month" subtitle={formatDate(`${month}-01`, { month: 'long', year: 'numeric' })} icon={Wallet} action={<button type="button" className="card__link" onClick={() => navigate('budget')}>Budget <ChevronRight size={13} /></button>}>
-            <div className="stat-grid" style={{ marginBottom: 14 }}>
-              <div className="stat"><span className="stat__label">Income</span><span className="stat__value text-good" style={{ fontSize: 21 }}>{money(income)}</span></div>
-              <div className="stat"><span className="stat__label">Spent</span><span className="stat__value" style={{ fontSize: 21 }}>{money(expenses)}</span></div>
+                )
+              })}
             </div>
-            <ProgressBar value={spentPercent} label={limit ? `${money(expenses)} of ${money(limit)}` : 'No limit set'} tone={spentPercent > 80 ? 'danger' : 'sage'} />
-            {recentExpenses.length > 0 && <div className="divider" />}
-            {recentExpenses.map((item) => (
-              <div className="row row--between small" key={item.id} style={{ padding: '4px 0' }}><span className="muted truncate">{item.title}</span><strong>{money(item.amount)}</strong></div>
-            ))}
-            <Button size="sm" variant="secondary" icon={Plus} style={{ marginTop: 12 }} onClick={() => openForm('expense')}>Add expense</Button>
-          </Card>
+          )}
+        </Card>
 
-          <Card title="Savings goals" subtitle="Building something together" icon={PiggyBank} action={<button type="button" className="card__link" onClick={() => navigate('budget')}>View <ChevronRight size={13} /></button>}>
-            {goals.length === 0 ? <EmptyState icon={PiggyBank} title="No goals yet" message="Start saving for something you both want." /> : (
-              <div className="stack" style={{ gap: 13 }}>
-                {goals.slice(0, 2).map((goal) => {
-                  const saved = sum(Object.values(goal.contributions || {}))
-                  const percent = clamp((saved / (Number(goal.target) || 1)) * 100)
-                  return <div key={goal.id}><div className="row row--between small"><span><strong>{goal.emoji || '🎯'} {goal.title}</strong></span><span className="muted">{money(saved)} / {money(goal.target)}</span></div><ProgressBar value={percent} height={7} /></div>
-                })}
-              </div>
-            )}
-          </Card>
-
-          <Card title="Daily question" subtitle="A gentle check-in for the two of you" icon={Heart}>
-            <p style={{ fontSize: 14, lineHeight: 1.55, fontFamily: 'var(--display)' }}>“{question}”</p>
-            <div className="divider" />
-            <div className="stack" style={{ gap: 8 }}>
-              <div className="mini-item"><Avatar name={me?.name} size={26} /><span style={{ minWidth: 0 }}><strong className="tiny">You</strong><small>{answers[me?.uid] || 'Not answered yet'}</small></span></div>
-              <div className="mini-item"><Avatar name={partner?.name} size={26} /><span style={{ minWidth: 0 }}><strong className="tiny">{partner?.name?.split(' ')[0] || 'Partner'}</strong><small>{answers[partner?.uid] || 'Not answered yet'}</small></span></div>
-              <form className="row" onSubmit={saveAnswer} style={{ gap: 6 }}>
-                <Input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Your answer…" aria-label="Daily question answer" />
-                <Button type="submit" size="sm" icon={Send} disabled={!answer.trim()} aria-label="Save answer" />
-              </form>
+        <Card className="span-4" title="Lately">
+          {activity.length === 0 ? <EmptyState icon={Sparkles} title="A fresh start" message="Your shared activity will appear here." /> : (
+            <div className="stack" style={{ gap: 14 }}>
+              {[...activity].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5).map((item) => {
+                const person = item.actor === me?.uid ? me : partner
+                const Icon = ACTIVITY_ICONS[item.icon] || Sparkles
+                return (
+                  <div className="activity" key={item.id}>
+                    <span className="activity__icon"><Icon size={16} /></span>
+                    <span><strong>{person?.name?.split(' ')[0] || 'Someone'}</strong> {item.action}<small>{item.detail} · {relativeTime(item.createdAt)}</small></span>
+                  </div>
+                )
+              })}
             </div>
-          </Card>
+          )}
+        </Card>
 
-          <Card title="Recent activity" subtitle="Little things you have both done" icon={Sparkles}>
-            {activity.length === 0 ? <EmptyState icon={Sparkles} title="A fresh start" message="Your shared activity will appear here." /> : (
-              <div className="stack" style={{ gap: 11 }}>
-                {[...activity].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5).map((item) => {
-                  const person = item.actor === me?.uid ? me : partner
-                  const Icon = ACTIVITY_ICONS[item.icon] || Sparkles
-                  return (
-                    <div className="row" key={item.id} style={{ alignItems: 'flex-start' }}>
-                      <Avatar name={person?.name || 'Member'} src={person?.photoURL} size={28} />
-                      <span style={{ minWidth: 0 }}><span className="small"><strong>{person?.name?.split(' ')[0] || 'Someone'}</strong> {item.action}</span><small className="muted tiny" style={{ display: 'block' }}>{item.detail} · {relativeTime(item.createdAt)}</small></span>
-                      <Icon size={14} className="muted" style={{ marginLeft: 'auto' }} />
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </Card>
-
-          <div className="inspiration"><Sparkles size={14} style={{ verticalAlign: -3, marginRight: 6 }} />{inspiration}</div>
-          {nextImportant && <Card title="Counting down" icon={CalendarDays}><div className="countdown-strip"><strong>{Math.max(0, daysUntil(nextImportant.startDate))}</strong><span><strong style={{ fontFamily: 'var(--font)', fontSize: 13 }}>{nextImportant.title}</strong><small>days to go · {formatDate(nextImportant.startDate)}</small></span></div></Card>}
-        </div>
+        <p className="inspiration">{INSPIRATIONS[questionIndex % INSPIRATIONS.length]}</p>
       </div>
     </>
   )
