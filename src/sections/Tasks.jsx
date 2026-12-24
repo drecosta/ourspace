@@ -1,22 +1,22 @@
 import { useMemo, useState } from 'react'
-import { CalendarDays, Check, CircleCheck, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react'
+import { CalendarDays, Check, CircleCheck, Pencil, Plus, Trash2 } from 'lucide-react'
 import { destroy, logActivity, notify, patch, stamp } from '../firebase/app'
 import { useApp } from '../lib/context'
-import { dateKey, formatDate } from '../lib/utils'
+import { capitalise, dateKey, formatDate } from '../lib/utils'
 import {
-  Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, PageHeader, ProgressBar, Tabs, useToast,
+  Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, ProgressBar, Stage, Tabs, useToast,
 } from '../components/UI'
 
 const PRIORITY = {
-  low: { label: 'Low', color: '#9BA89D', tone: 'neutral' },
-  medium: { label: 'Medium', color: '#7D94A9', tone: 'blue' },
-  high: { label: 'High', color: '#C47A78', tone: 'danger' },
+  low: { label: 'Low', tone: 'neutral' },
+  medium: { label: 'Medium', tone: 'blue' },
+  high: { label: 'High', tone: 'danger' },
 }
 
 function celebrate() {
   const container = document.createElement('div')
   container.className = 'confetti'
-  const colors = ['#7f9685', '#7d94a9', '#d9c5a6', '#c8848e', '#c99453']
+  const colors = ['#cdea7a', '#143a2c', '#ffb27a', '#ffb3cb', '#a8c4ff']
   for (let i = 0; i < 28; i += 1) {
     const piece = document.createElement('i')
     piece.style.left = `${45 + Math.random() * 10}%`
@@ -87,55 +87,62 @@ export default function Tasks() {
     return filtered.sort((a, b) => Number(a.completed) - Number(b.completed) || (priority[a.priority] ?? 1) - (priority[b.priority] ?? 1) || String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999')))
   }, [tasks, filter, me?.uid, partner?.uid, today])
 
+  const groups = [
+    { id: 'overdue', title: 'Overdue', items: visible.filter((task) => !task.completed && task.dueDate && task.dueDate < today) },
+    { id: 'today', title: 'Today', items: visible.filter((task) => !task.completed && task.dueDate === today) },
+    { id: 'later', title: 'Coming up', items: visible.filter((task) => !task.completed && task.dueDate > today) },
+    { id: 'anytime', title: 'Any time', items: visible.filter((task) => !task.completed && !task.dueDate) },
+    { id: 'done', title: 'Done', items: visible.filter((task) => task.completed) },
+  ].filter((group) => group.items.length > 0)
+
   return (
     <>
-      <PageHeader title="To-do" subtitle="Share the load and celebrate the small wins." actions={<Button icon={Plus} onClick={() => openForm('task')}>New task</Button>} />
-      <Card className="task-progress-card" style={{ marginBottom: 20 }}>
-        <div className="ring" style={{ background: `conic-gradient(var(--sage) ${progress}%, var(--surface-alt) 0)` }}><span>{Math.round(progress)}%</span></div>
-        <div className="stack" style={{ gap: 9 }}>
-          <div className="row row--between"><strong style={{ fontSize: 15 }}>Household progress</strong><Badge tone="sage">{done} of {tasks.length} done</Badge></div>
-          <ProgressBar value={progress} tone="sage" />
-          <span className="small muted">{tasks.length - done} still to do · {counts.overdue} overdue · {counts.shared} shared</span>
-        </div>
-      </Card>
-      <Tabs style={{ marginBottom: 18 }} active={filter} onChange={setFilter} tabs={[
-        { id: 'all', label: 'All', icon: ListChecks, count: counts.all },
-        { id: 'mine', label: 'My tasks', count: counts.mine },
-        { id: 'partner', label: `${partner?.name?.split(' ')[0] || 'Partner'}'s`, count: counts.partner },
-        { id: 'shared', label: 'Shared', count: counts.shared },
-        { id: 'open', label: 'Open', count: counts.all - counts.completed },
-        { id: 'completed', label: 'Completed', count: counts.completed },
-        { id: 'overdue', label: 'Overdue', count: counts.overdue },
-      ]} />
-      <div className="stack">
-        {visible.length === 0 && (
+      <Stage title={tasks.length === 0 ? 'Nothing to do' : tasks.length === done ? 'All done' : `${tasks.length - done} to do`}
+        subtitle={`${counts.overdue ? `${counts.overdue} overdue. ` : ''}${done} of ${tasks.length} finished together.`}
+        actions={<Button variant="pop" icon={Plus} onClick={() => openForm('task')}>New task</Button>}>
+        <ProgressBar value={progress} height={14} />
+        <Tabs active={filter} onChange={setFilter} tabs={[
+          { id: 'all', label: 'All', count: counts.all },
+          { id: 'mine', label: 'Mine', count: counts.mine },
+          { id: 'partner', label: `${partner?.name?.split(' ')[0] || 'Partner'}'s`, count: counts.partner },
+          { id: 'shared', label: 'Shared', count: counts.shared },
+          { id: 'open', label: 'Open', count: counts.all - counts.completed },
+          { id: 'completed', label: 'Completed', count: counts.completed },
+          { id: 'overdue', label: 'Overdue', count: counts.overdue },
+        ]} />
+      </Stage>
+      <div className="sheet task-board">
+        {groups.length === 0 && (
           <Card><EmptyState icon={CircleCheck} title={filter === 'overdue' ? 'Nothing overdue' : 'All clear here'} message="Add a task or enjoy the calm." action={<Button size="sm" icon={Plus} onClick={() => openForm('task')}>New task</Button>} /></Card>
         )}
-        {visible.map((task) => {
-          const priority = PRIORITY[task.priority] || PRIORITY.medium
-          const assignee = task.assignee === 'both' ? 'Both of us' : task.assignee === me?.uid ? me?.name : partner?.name
-          const overdue = !task.completed && task.dueDate && task.dueDate < today
-          return (
-            <div className={`task-row ${task.completed ? 'is-done' : ''}`} key={task.id}>
-              <span className="priority-line" style={{ background: priority.color }} />
-              <button type="button" className={`task-check ${task.completed ? 'is-done' : ''}`} onClick={() => toggle(task)} aria-label={task.completed ? 'Reopen task' : 'Complete task'}><Check size={14} /></button>
-              <span style={{ minWidth: 0, flex: 1 }}>
-                <span className="task-row__title">{task.title}</span>
-                {task.description && <span className="task-row__desc">{task.description}</span>}
-                <span className="task-meta">
-                  <Badge tone={priority.tone}>{priority.label}</Badge>
-                  <Badge>{assignee || 'Shared'}</Badge>
-                  {task.category && <Badge>{task.category}</Badge>}
-                  {task.dueDate && <Badge tone={overdue ? 'danger' : 'neutral'}><CalendarDays size={11} />{formatDate(task.dueDate)}{overdue ? ' · Overdue' : ''}</Badge>}
-                </span>
-              </span>
-              <span className="task-row__actions">
-                <IconButton icon={Pencil} size={15} label="Edit task" onClick={() => openForm('task', { item: task })} />
-                <IconButton icon={Trash2} size={15} label="Delete task" onClick={() => setConfirm(task)} />
-              </span>
-            </div>
-          )
-        })}
+        {groups.map((group) => (
+          <Card key={group.id} className={`task-group task-group--${group.id}`} title={group.title} action={<span className="task-group__count">{group.items.length}</span>}>
+            {group.items.map((task) => {
+              const priority = PRIORITY[task.priority] || PRIORITY.medium
+              const assignee = task.assignee === 'both' ? 'Both of us' : task.assignee === me?.uid ? 'You' : partner?.name?.split(' ')[0]
+              return (
+                <div className={`task-row ${task.completed ? 'is-done' : ''}`} key={task.id}>
+                  <button type="button" className={`task-check ${task.completed ? 'is-done' : ''}`} onClick={() => toggle(task)} aria-label={task.completed ? 'Reopen task' : 'Complete task'}><Check size={15} strokeWidth={3} /></button>
+                  <span className="task-row__main">
+                    <span className="task-row__title">{task.title}</span>
+                    {task.description && <span className="task-row__desc">{task.description}</span>}
+                    <span className="task-meta">
+                      {task.priority === 'high' && <Badge tone={priority.tone}>High priority</Badge>}
+                      {task.priority === 'low' && <Badge>Low priority</Badge>}
+                      <Badge>{assignee || 'Shared'}</Badge>
+                      {task.category && <Badge>{capitalise(task.category)}</Badge>}
+                      {task.dueDate && <Badge><CalendarDays size={12} />{formatDate(task.dueDate)}</Badge>}
+                    </span>
+                  </span>
+                  <span className="task-row__actions">
+                    <IconButton icon={Pencil} size={16} label="Edit task" onClick={() => openForm('task', { item: task })} />
+                    <IconButton icon={Trash2} size={16} label="Delete task" onClick={() => setConfirm(task)} />
+                  </span>
+                </div>
+              )
+            })}
+          </Card>
+        ))}
       </div>
       <ConfirmDialog open={Boolean(confirm)} onClose={() => setConfirm(null)} onConfirm={remove} title="Delete this task?" message="It will disappear from both of your lists." />
     </>

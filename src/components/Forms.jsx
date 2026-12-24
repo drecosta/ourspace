@@ -282,7 +282,7 @@ export function NoteForm({ open, onClose, householdId, me, partner, item, initia
           <span className="field__label">Note colour</span>
           <div className="field-row">
             {NOTE_COLORS.map((color) => (
-              <button type="button" key={color} className={`swatch ${v.color === color ? 'is-selected' : ''}`} style={{ background: color }} onClick={() => set('color', color)} aria-label={`Colour ${color}`} />
+              <button type="button" key={color} className={`swatch note-tone ${v.color === color ? 'is-selected' : ''}`} style={{ '--note': color }} onClick={() => set('color', color)} aria-label={`Colour ${color}`} />
             ))}
           </div>
         </div>

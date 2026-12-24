@@ -15,8 +15,11 @@ import Settings from './sections/Settings'
 import {
   BudgetForm, ContributionForm, EventForm, NoteForm, SavingsForm, TaskForm, TransactionForm,
 } from './components/Forms'
-import { Button } from './components/UI'
+import { BrandMark, Button } from './components/UI'
 import { monthKey } from './lib/utils'
+
+// Browser chrome colour, matching --stage in styles.css
+const ACCENT_THEME = { sage: '#143a2c', blue: '#1b2f6b', beige: '#6a2f1a', rose: '#5a1838' }
 
 const SECTIONS = ['home', 'calendar', 'notes', 'budget', 'tasks', 'settings']
 const currentSection = () => {
@@ -56,7 +59,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.dataset.accent = profile?.preferences?.accent || 'sage'
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#1b1e1c' : '#f7f5f1')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0d1210' : (ACCENT_THEME[profile?.preferences?.accent] || ACCENT_THEME.sage))
   }, [theme, profile?.preferences?.accent])
 
   const me = useMemo(() => {
@@ -99,7 +102,7 @@ export default function App() {
     <AppContext.Provider value={value}>
       <Shell>
         {(authError || dataError) && (
-          <div className="auth-error" style={{ marginBottom: 16 }}><AlertCircle size={15} style={{ verticalAlign: -3, marginRight: 6 }} />{authError || dataError}</div>
+          <div className="app-alert" role="alert"><AlertCircle size={16} />{authError || dataError}</div>
         )}
         {section === 'home' && <Home />}
         {section === 'calendar' && <Calendar />}
@@ -121,22 +124,20 @@ export default function App() {
 
 function LoadingScreen({ label }) {
   return (
-    <div className="auth-screen" style={{ placeItems: 'center' }}>
-      <div className="center">
-        <span className="brand__mark" style={{ margin: '0 auto 18px' }}><AlertCircle size={19} /></span>
-        <p className="muted">{label}</p>
-        <button type="button" className="card__link" style={{ marginTop: 12 }} onClick={() => window.location.reload()}>Reload page</button>
-      </div>
+    <div className="loading" role="status">
+      <BrandMark large />
+      <p>{label}</p>
+      <button type="button" className="card__link" onClick={() => window.location.reload()}>Reload page</button>
     </div>
   )
 }
 
 function ErrorScreen({ message, onRetry }) {
   return (
-    <div className="auth-screen">
+    <div className="auth-screen auth-screen--single">
       <main className="auth-panel">
         <div className="auth-card">
-          <span className="brand__mark" style={{ marginBottom: 22 }}><AlertCircle size={19} /></span>
+          <BrandMark large />
           <h1>Couldn't open your space</h1>
           <p>Firebase did not finish connecting. This is usually a connection issue, a database rule, or a missing authorised domain.</p>
           <div className="auth-error">{message}</div>
@@ -144,7 +145,7 @@ function ErrorScreen({ message, onRetry }) {
             <Button className="btn--block" icon={RotateCcw} onClick={onRetry}>Try again</Button>
             <Button variant="secondary" className="btn--block" onClick={() => window.location.reload()}>Reload page</Button>
           </div>
-          <div className="auth-note">On GitHub Pages: add <strong>drecosta.github.io</strong> under Firebase → Authentication → Settings → Authorized domains. Also paste the database rules into Realtime Database → Rules.</div>
+          <div className="auth-note"><span>On GitHub Pages: add <strong>drecosta.github.io</strong> under Firebase → Authentication → Settings → Authorized domains. Also paste the database rules into Realtime Database → Rules.</span></div>
         </div>
       </main>
     </div>

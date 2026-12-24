@@ -66,6 +66,14 @@ export const daysUntil = (key) => {
   return Math.round((target - today) / 86400000)
 }
 
+export const untilLabel = (key) => {
+  const days = daysUntil(key)
+  if (days === null) return ''
+  return days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`
+}
+
+export const capitalise = (text = '') => text.charAt(0).toUpperCase() + text.slice(1)
+
 export const money = (amount) => new Intl.NumberFormat('en-ZA', {
   style: 'currency', currency: 'ZAR', maximumFractionDigits: 2,
 }).format(Number(amount) || 0)

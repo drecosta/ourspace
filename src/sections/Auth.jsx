@@ -1,31 +1,41 @@
 import { useState } from 'react'
 import {
-  ArrowRight, CalendarDays, HeartHandshake, Home, LogOut, Mail, ShieldCheck, Sparkles, Wallet,
+  ArrowRight, Home, LogOut, Mail, ShieldCheck,
 } from 'lucide-react'
 import {
   createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword,
   updateProfile,
 } from 'firebase/auth'
 import { auth, create, getInvite, makeCode, patch, stamp, write } from '../firebase/app'
-import { Button, Field, Input, useToast } from '../components/UI'
+import { BrandMark, Button, Field, Input, useToast } from '../components/UI'
 
 function Brand() {
   return (
-    <div className="auth-art__brand">
-      <span className="brand__mark"><Home size={19} /></span>
+    <div className="brand">
+      <BrandMark />
       <span>
-        <span className="brand__name" style={{ display: 'block' }}>OURSPACE</span>
+        <span className="brand__name">OURSPACE</span>
         <span className="brand__tag">A shared life, beautifully organised</span>
       </span>
     </div>
   )
 }
 
-const features = [
-  { icon: CalendarDays, label: 'A calendar you both can rely on' },
-  { icon: Wallet, label: 'Money, budgets and goals in one place' },
-  { icon: HeartHandshake, label: 'Little notes that make everyday better' },
-]
+/* The idea of the app in one picture */
+function TwoCircles() {
+  return (
+    <div className="circles circles--auth" aria-hidden="true">
+      <svg viewBox="0 0 440 270">
+        <circle className="circles__side" cx="137" cy="135" r="133" />
+        <circle className="circles__side" cx="303" cy="135" r="133" />
+        <path className="circles__both" d="M220 31.1a133 133 0 0 1 0 207.8a133 133 0 0 1 0-207.8Z" />
+      </svg>
+      <span className="circles__label" style={{ left: '18%' }}>You</span>
+      <span className="circles__label circles__label--both" style={{ left: '50%' }}>Our<br />space</span>
+      <span className="circles__label" style={{ left: '82%' }}>Them</span>
+    </div>
+  )
+}
 
 function friendlyError(err) {
   switch (err?.code) {
@@ -102,19 +112,15 @@ export function AuthScreen() {
           <h2>Your home life,<br />beautifully organised.</h2>
           <p>One quiet place for the two of you to plan, remember, budget and share the everyday.</p>
         </div>
-        <div className="auth-art__features">
-          {features.map(({ icon: Icon, label }) => (
-            <div className="auth-art__feature" key={label}><span><Icon size={15} /></span>{label}</div>
-          ))}
-        </div>
+        <TwoCircles />
       </aside>
       <main className="auth-panel">
         <div className="auth-card">
-          <span className="brand__mark" style={{ marginBottom: 22 }}><Sparkles size={19} /></span>
+          <BrandMark large />
           <h1>{mode === 'register' ? 'Create your space' : mode === 'forgot' ? 'Reset password' : 'Welcome back'}</h1>
           <p>{mode === 'register' ? 'Start your shared home in a few simple steps.' : mode === 'forgot' ? 'We will email you a link to get back in.' : 'Sign in to see what the two of you have planned.'}</p>
           {error && <div className="auth-error">{error}</div>}
-          {sent && <div className="auth-note">Check your inbox for the password reset link.</div>}
+          {sent && <div className="auth-sent" role="status">Check your inbox for the password reset link.</div>}
           <form onSubmit={submit}>
             {mode === 'register' && (
               <Field label="Your name" required><Input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="First name" autoComplete="given-name" /></Field>
@@ -131,10 +137,10 @@ export function AuthScreen() {
             </Button>
           </form>
           <div className="auth-switch">
-            {mode === 'login' && <>New here? <button type="button" onClick={() => { setMode('register'); setError('') }}>Create an account</button><br /><button type="button" onClick={() => { setMode('forgot'); setError('') }}>Forgot password?</button></>}
+            {mode === 'login' && <><span>New here? <button type="button" onClick={() => { setMode('register'); setError('') }}>Create an account</button></span><button type="button" onClick={() => { setMode('forgot'); setError('') }}>Forgot password?</button></>}
             {mode !== 'login' && <><button type="button" onClick={() => { setMode('login'); setError(''); setSent(false) }}>Back to sign in</button></>}
           </div>
-          <div className="auth-note"><ShieldCheck size={14} style={{ verticalAlign: -3, marginRight: 5 }} />Private by design — only the two members of your household can see your space.</div>
+          <div className="auth-note"><ShieldCheck size={16} /><span>Private by design — only the two members of your household can see your space.</span></div>
         </div>
       </main>
     </div>
@@ -196,21 +202,21 @@ export function HouseholdSetup({ user, profile, onLogout }) {
       <aside className="auth-art">
         <Brand />
         <div><h2>Two people.<br />One shared space.</h2><p>Create your household, then invite your partner with a private six-character code.</p></div>
-        <div className="auth-art__features">{features.map(({ icon: Icon, label }) => <div className="auth-art__feature" key={label}><span><Icon size={15} /></span>{label}</div>)}</div>
+        <TwoCircles />
       </aside>
       <main className="auth-panel">
         <div className="auth-card">
-          <span className="brand__mark" style={{ marginBottom: 22 }}><Home size={19} /></span>
+          <BrandMark large />
           <h1>Set up your household</h1>
           <p>Signed in as {profile?.name || user.email}. One of you creates the space, the other joins with the code.</p>
           {error && <div className="auth-error">{error}</div>}
           {!choice && (
             <div className="setup-choice">
               <button type="button" className="setup-choice__button" onClick={() => setChoice('create')}>
-                <span><Home size={18} /></span><span><strong>Create a household</strong><small>I'm the first person in our space</small></span>
+                <Home size={20} /><span><strong>Create a household</strong><small>I'm the first person in our space</small></span>
               </button>
               <button type="button" className="setup-choice__button" onClick={() => setChoice('join')}>
-                <span><Mail size={18} /></span><span><strong>Join with an invite code</strong><small>My partner already set it up</small></span>
+                <Mail size={20} /><span><strong>Join with an invite code</strong><small>My partner already set it up</small></span>
               </button>
             </div>
           )}

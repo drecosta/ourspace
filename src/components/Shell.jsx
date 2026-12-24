@@ -1,31 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  Bell, CalendarDays, CheckCheck, Home, ListTodo, LogOut, NotebookPen, Plus,
+  Bell, CalendarDays, CheckCheck, Home, ListTodo, NotebookPen, PiggyBank, Plus,
   Settings, Sparkles, Wallet,
 } from 'lucide-react'
-import { signOut } from 'firebase/auth'
-import { auth, patch } from '../firebase/app'
+import { patch } from '../firebase/app'
 import { useApp } from '../lib/context'
 import { relativeTime } from '../lib/utils'
-import { Avatar, Badge, IconButton } from './UI'
+import { Avatar, BrandMark, Button, IconButton } from './UI'
 
-export const NAV = [
+const NAV = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   { id: 'notes', label: 'Notes', icon: NotebookPen },
   { id: 'budget', label: 'Budget', icon: Wallet },
   { id: 'tasks', label: 'To-do', icon: ListTodo },
-  { id: 'settings', label: 'Settings', icon: Settings },
 ]
 
 const QUICK = [
-  { type: 'event', label: 'New calendar event', icon: CalendarDays },
-  { type: 'note', label: 'New note', icon: NotebookPen },
+  { type: 'event', label: 'Calendar event', icon: CalendarDays },
+  { type: 'task', label: 'Task', icon: ListTodo },
+  { type: 'note', label: 'Shared note', icon: NotebookPen },
   { type: 'partnerNote', label: 'Message for partner', icon: Sparkles },
-  { type: 'expense', label: 'New expense', icon: Wallet },
-  { type: 'income', label: 'New income', icon: Wallet },
-  { type: 'task', label: 'New task', icon: ListTodo },
-  { type: 'contribution', label: 'Savings contribution', icon: Plus },
+  { type: 'expense', label: 'Expense', icon: Wallet },
+  { type: 'income', label: 'Income', icon: Wallet },
+  { type: 'contribution', label: 'Savings contribution', icon: PiggyBank },
 ]
 
 function NotificationPanel() {
@@ -34,12 +32,12 @@ function NotificationPanel() {
   const mine = [...notifications].filter((n) => n.recipient === me?.uid).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
   const unread = mine.filter((n) => !n.read).length
   return (
-    <div className="dropdown" style={{ right: 18, top: 62, width: 310 }}>
-      <div className="row row--between" style={{ padding: '7px 10px 11px' }}>
-        <strong style={{ fontSize: 13 }}>Notifications</strong>
+    <div className="dropdown">
+      <div className="dropdown__head">
+        <strong>Notifications</strong>
         {unread > 0 && <button type="button" className="card__link" onClick={() => mine.filter((n) => !n.read).forEach((n) => patch(`households/${me.householdId}/notifications/${n.id}`, { read: true }))}><CheckCheck size={14} /> Mark all read</button>}
       </div>
-      <div style={{ maxHeight: 340, overflowY: 'auto' }}>
+      <div className="dropdown__list">
         {mine.length === 0 && <p className="muted small center" style={{ padding: 22 }}>You're all caught up.</p>}
         {mine.map((notification) => (
           <button type="button" key={notification.id} className={`dropdown__item ${notification.read ? '' : 'unread'}`}
@@ -59,6 +57,8 @@ export default function Shell({ children }) {
   const [quickOpen, setQuickOpen] = useState(false)
   const panelRef = useRef(null)
   const unread = (data.notifications || []).filter((n) => n.recipient === me?.uid && !n.read).length
+  const unreadNotes = (data.notes || []).filter((n) => n.kind === 'partner' && n.author === partner?.uid && !n.read).length
+  const partnerOnline = Boolean((data.presence || []).find((p) => p.id === partner?.uid)?.online)
 
   useEffect(() => {
     if (!notifyOpen) return undefined
@@ -67,78 +67,77 @@ export default function Shell({ children }) {
     return () => document.removeEventListener('mousedown', close)
   }, [notifyOpen])
 
+  useEffect(() => {
+    if (!quickOpen) return undefined
+    const onPointer = (event) => { if (!event.target.closest('[data-quick]')) setQuickOpen(false) }
+    const onKey = (event) => { if (event.key === 'Escape') setQuickOpen(false) }
+    document.addEventListener('mousedown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [quickOpen])
+
   useEffect(() => { setQuickOpen(false); setNotifyOpen(false) }, [section])
-  const today = new Date().toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-  const partnerOnline = Boolean((data.presence || []).find((p) => p.id === partner?.uid)?.online)
-  const activeNav = NAV.find((item) => item.id === section)
+  const toggleQuick = () => setQuickOpen((open) => !open)
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand__mark"><Sparkles size={19} /></span>
-          <span><span className="brand__name">OURSPACE</span><span className="brand__tag">Our shared life</span></span>
+      <header className="topbar">
+        <div className="topbar__inner">
+          <button type="button" className="brand" onClick={() => navigate('home')} aria-label="OURSPACE home">
+            <BrandMark />
+            <span><span className="brand__name">OURSPACE</span><span className="brand__tag truncate">{online ? household?.name || 'Our household' : 'Reconnecting…'}</span></span>
+          </button>
+          <nav className="topnav" aria-label="Main navigation">
+            {NAV.map(({ id, label }) => (
+              <button type="button" key={id} className={`topnav__item ${section === id ? 'is-active' : ''}`} aria-current={section === id ? 'page' : undefined} onClick={() => navigate(id)}>
+                {label}{id === 'notes' && unreadNotes > 0 && <i className="pip" aria-label={`${unreadNotes} unread`} />}
+              </button>
+            ))}
+          </nav>
+          <div className="topbar__end">
+            <Button size="sm" variant="pop" icon={Plus} className="topbar__quick" data-quick aria-haspopup="menu" aria-expanded={quickOpen} onClick={toggleQuick}>Add</Button>
+            <div className="topbar__bell" ref={panelRef}>
+              <IconButton icon={Bell} label="Notifications" className={notifyOpen ? 'is-active' : ''} onClick={() => setNotifyOpen((open) => !open)} />
+              {unread > 0 && <i className="pip" />}
+              {notifyOpen && <NotificationPanel />}
+            </div>
+            <IconButton icon={Settings} label="Settings" className={section === 'settings' ? 'is-active' : ''} onClick={() => navigate('settings')} />
+            <span className="topbar__people">
+              <Avatar name={me?.name || 'Me'} src={me?.photoURL} size={34} />
+              {partner && <Avatar name={partner.name} src={partner.photoURL} size={34} online={partnerOnline} />}
+            </span>
+          </div>
         </div>
-        <nav className="nav" aria-label="Main navigation">
+      </header>
+
+      <main className="main" key={section}>{children}</main>
+
+      <div className="dock">
+        <nav className="dock__nav" aria-label="Mobile navigation">
           {NAV.map(({ id, label, icon: Icon }) => (
-            <button type="button" key={id} className={`nav__item ${section === id ? 'is-active' : ''}`} onClick={() => navigate(id)}>
-              <Icon size={18} /><span className="nav__label">{label}</span>
-              {id === 'notes' && unread > 0 && <Badge tone="rose">{unread}</Badge>}
+            <button type="button" key={id} className={`dock__item ${section === id ? 'is-active' : ''}`} aria-current={section === id ? 'page' : undefined} onClick={() => navigate(id)}>
+              <Icon size={20} /><span>{label}</span>
+              {id === 'notes' && unreadNotes > 0 && <i className="pip" />}
             </button>
           ))}
         </nav>
-        <div className="sidebar__bottom">
-          <div className="household-chip">
-            <Avatar name={household?.name || 'Home'} size={34} color="#DCE5DA" />
-            <span><strong className="truncate">{household?.name || 'Our household'}</strong><small>{data.members?.length || 0} members</small></span>
-          </div>
-          <div className="sidebar__status"><span className={`status-dot ${online ? '' : 'status-dot--off'}`} />{online ? 'Connected · live updates' : 'Reconnecting…'}</div>
-          <button type="button" className="nav__item" onClick={() => signOut(auth)} style={{ marginTop: 8 }}><LogOut size={17} />Sign out</button>
-        </div>
-      </aside>
-
-      <div className="main">
-        <header className="topbar">
-          <div className="topbar__date"><strong>{today.split(',')[0]}</strong>{today.split(',').slice(1).join(',')}</div>
-          <div className="topbar__spacer" />
-          {partner && (
-            <div className="topbar__partners">
-              <Avatar name={partner.name} src={partner.photoURL} size={34} online={partnerOnline} />
-              <div><strong>{partner.name}</strong><small>{partnerOnline ? 'Online now' : 'Away'}</small></div>
-            </div>
-          )}
-          <div style={{ position: 'relative' }} ref={panelRef}>
-            <IconButton icon={Bell} label="Notifications" className={`notification-btn ${notifyOpen ? 'is-active' : ''}`} onClick={() => setNotifyOpen((open) => !open)} />
-            {unread > 0 && <i />}
-            {notifyOpen && <NotificationPanel />}
-          </div>
-          <IconButton icon={Plus} label="Quick add" className="topbar__quick" onClick={() => setQuickOpen((open) => !open)} />
-          <Avatar name={me?.name || 'Me'} src={me?.photoURL} size={36} online />
-          <span className="small muted" style={{ maxWidth: 120 }}>{activeNav?.label}</span>
-        </header>
-        <div className="content">{children}</div>
+        <button type="button" className={`dock__add ${quickOpen ? 'is-open' : ''}`} data-quick aria-label="Quick add" aria-haspopup="menu" aria-expanded={quickOpen} onClick={toggleQuick}>
+          <Plus size={24} />
+        </button>
       </div>
 
-      <nav className="bottom-nav" aria-label="Mobile navigation">
-        {NAV.map(({ id, label, icon: Icon }) => (
-          <button type="button" key={id} className={`bottom-nav__item ${section === id ? 'is-active' : ''}`} onClick={() => navigate(id)}>
-            <Icon size={19} /><span>{label}</span>
-          </button>
-        ))}
-      </nav>
-
       {quickOpen && (
-        <div className="fab-menu" role="menu">
+        <div className="quick-menu" role="menu" data-quick>
           {QUICK.map(({ type, label, icon: Icon }) => (
-            <button type="button" role="menuitem" className="fab-menu__item" key={type} onClick={() => { openForm(type); setQuickOpen(false) }}>
-              <span><Icon size={15} /></span>{label}
+            <button type="button" role="menuitem" className="quick-menu__item" key={type} onClick={() => { openForm(type); setQuickOpen(false) }}>
+              <Icon size={18} />{label}
             </button>
           ))}
         </div>
       )}
-      <button type="button" className={`fab ${quickOpen ? 'is-open' : ''}`} aria-label="Quick add" aria-expanded={quickOpen} onClick={() => setQuickOpen((open) => !open)}>
-        <Plus size={24} />
-      </button>
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   ArrowDownLeft, ArrowUpRight, Pencil, PiggyBank, Plus, Search, Target, Trash2,
-  TrendingUp, TriangleAlert, Wallet,
+  TriangleAlert, Wallet,
 } from 'lucide-react'
 import { destroy, patch, stamp } from '../firebase/app'
 import { useApp } from '../lib/context'
@@ -11,7 +11,7 @@ import {
 } from '../lib/utils'
 import {
   Button, Card, ConfirmDialog, EmptyState, Field, IconButton, Input, Modal,
-  PageHeader, ProgressBar, Select, Tabs, useToast,
+  ProgressBar, Select, Stage, Tabs, useToast,
 } from '../components/UI'
 
 const expenseCategories = BUDGET_CATEGORIES.filter((c) => c.id !== 'income')
@@ -34,10 +34,10 @@ function TransactionList({ transactions, me, partner, onEdit }) {
           const payer = tx.paidBy === me?.uid ? me : partner
           return (
             <div className="tx-row" key={tx.id}>
-              <span className="tx-row__icon" style={{ background: `${meta.color}22`, color: meta.color }}>
+              <span className="tx-row__icon" style={{ '--cat': meta.color }}>
                 {tx.kind === 'income' ? <ArrowDownLeft size={17} /> : <ArrowUpRight size={17} />}
               </span>
-              <span style={{ minWidth: 0 }}>
+              <span>
                 <strong className="truncate">{tx.title}</strong>
                 <small>{meta.label} · {formatDate(tx.date)} · {payer?.name || 'Partner'}{tx.description ? ` · ${tx.description}` : ''}</small>
               </span>
@@ -67,9 +67,9 @@ function SavingsTab() {
   }
   return (
     <div className="stack">
-      <div className="row row--between">
-        <div><h2 style={{ fontSize: 20 }}>Shared savings</h2><p className="muted small">Goals you are building together.</p></div>
-        <div className="row"><Button variant="secondary" icon={Plus} onClick={() => openForm('contribution')}>Contribute</Button><Button icon={Target} onClick={() => openForm('savings')}>New goal</Button></div>
+      <div className="card section-head">
+        <div><h2>{money(sum(goals.flatMap((goal) => Object.values(goal.contributions || {}))))}</h2><p className="muted">saved together so far</p></div>
+        <div className="row row--wrap"><Button variant="secondary" icon={Plus} onClick={() => openForm('contribution')}>Contribute</Button><Button icon={Target} onClick={() => openForm('savings')}>New goal</Button></div>
       </div>
       {goals.length === 0 ? (
         <Card><EmptyState icon={PiggyBank} title="No savings goals yet" message="Pick something to save for and start adding contributions." action={<Button size="sm" onClick={() => openForm('savings')}>Create a goal</Button>} /></Card>
@@ -82,19 +82,22 @@ function SavingsTab() {
             const mine = sum(contributions.filter((c) => c.by === me?.uid))
             const theirs = sum(contributions.filter((c) => c.by === partner?.uid))
             return (
-              <div className="goal-card" key={goal.id}>
+              <div className="card goal-card" key={goal.id}>
                 <div className="goal-card__top">
-                  <span className="goal-card__icon" style={{ fontSize: 21 }}>{goal.emoji || '🎯'}</span>
-                  <span style={{ flex: 1 }}><strong style={{ fontSize: 15 }}>{goal.title}</strong><small className="muted" style={{ display: 'block', fontSize: 12, marginTop: 3 }}>{goal.description || 'A shared goal'}</small></span>
+                  <span className="goal-card__icon">{goal.emoji || '🎯'}</span>
+                  <span><strong>{goal.title}</strong><small>{goal.description || 'A shared goal'}</small></span>
                   <IconButton icon={Pencil} size={15} label="Edit goal" onClick={() => openForm('savings', { item: goal })} />
                   <IconButton icon={Trash2} size={15} label="Delete goal" onClick={() => setConfirm(goal)} />
                 </div>
-                <ProgressBar value={percent} tone="sage" />
-                <div className="row row--between small"><span className="muted">{money(saved)} of {money(goal.target)}</span><strong>{Math.round(percent)}%</strong></div>
-                <div className="row row--between small muted"><span>You: {money(mine)}</span><span>{partner?.name || 'Partner'}: {money(theirs)}</span><span>{money(Math.max(0, Number(goal.target) - saved))} to go</span></div>
+                <ProgressBar value={percent} label={`${money(saved)} of ${money(goal.target)}`} />
+                <div className="goal-card__split">
+                  <span><small>You</small>{money(mine)}</span>
+                  <span><small>{partner?.name?.split(' ')[0] || 'Partner'}</small>{money(theirs)}</span>
+                  <span><small>To go</small>{money(Math.max(0, Number(goal.target) - saved))}</span>
+                </div>
                 {contributions.length > 0 && (
                   <div className="tiny muted">
-                    Latest: {[...contributions].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 2).map((c) => `${formatDate(c.date)} · ${money(c.amount)}`).join('   ')}
+                    Latest: {[...contributions].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 2).map((c) => `${formatDate(c.date)} · ${money(c.amount)}`).join(' and ')}
                   </div>
                 )}
                 <Button size="sm" variant="secondary" icon={Plus} onClick={() => openForm('contribution', { initialGoalId: goal.id })}>Add contribution</Button>
@@ -142,6 +145,8 @@ export default function Budget() {
     return matchesFilter && `${tx.title} ${tx.description || ''}`.toLowerCase().includes(search.toLowerCase())
   }).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.createdAt || 0) - (a.createdAt || 0))
 
+  const monthName = formatDate(`${month}-01`, { month: 'long' })
+
   const saveCategoryBudget = async (event) => {
     event.preventDefault()
     if (!(Number(categoryBudget.amount) > 0)) { toast('Enter an amount above zero', 'error'); return }
@@ -154,78 +159,66 @@ export default function Budget() {
 
   return (
     <>
-      <PageHeader title="Budget" subtitle="Know where the money goes, together." actions={
-        <>
-          <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Select month" style={{ width: 160 }} />
-          <Button variant="secondary" icon={Plus} onClick={() => openForm('income', { initial: { date: `${month}-01` } })}>Income</Button>
-          <Button icon={Plus} onClick={() => openForm('expense', { initial: { date: `${month}-01` } })}>Expense</Button>
-        </>
-      } />
-      <Tabs tabs={[
-        { id: 'overview', label: 'Overview', icon: Wallet },
-        { id: 'transactions', label: 'Transactions', icon: ArrowUpRight, count: monthTransactions.length },
-        { id: 'budgets', label: 'Budgets', icon: TrendingUp },
-        { id: 'savings', label: 'Savings', icon: PiggyBank },
-      ]} active={tab} onChange={setTab} style={{ marginBottom: 20 }} />
+      <Stage title={money(Math.abs(limit ? limit - expenses : remaining))}
+        subtitle={limit ? `${overspent ? 'over' : 'left of'} your ${money(limit)} limit for ${monthName}` : remaining < 0 ? `more out than in during ${monthName}` : `left after spending in ${monthName}`}
+        actions={
+          <>
+            <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Select month" className="input month-input" />
+            <Button variant="glass" icon={Plus} onClick={() => openForm('income', { initial: { date: `${month}-01` } })}>Income</Button>
+            <Button variant="pop" icon={Plus} onClick={() => openForm('expense', { initial: { date: `${month}-01` } })}>Expense</Button>
+          </>
+        }>
+        <ProgressBar value={spentPercent || (income ? clamp((expenses / income) * 100) : 0)} height={14} tone={overspent ? 'danger' : 'sage'} />
+        {Boolean(warning) && !overspent && <p className="stage__note"><TriangleAlert size={16} />Approaching your limit, {Math.round(spentPercent)}% is used.</p>}
+        {Boolean(overspent) && <p className="stage__note stage__note--over"><TriangleAlert size={16} />You have gone over this month's limit.</p>}
+        <Tabs tabs={[
+          { id: 'overview', label: 'Overview' },
+          { id: 'transactions', label: 'Transactions', count: monthTransactions.length },
+          { id: 'budgets', label: 'Limits' },
+          { id: 'savings', label: 'Savings' },
+        ]} active={tab} onChange={setTab} />
+      </Stage>
 
+      <div className="sheet">
       {tab === 'overview' && (
-        <div className="stack">
-          <div className="grid grid--4">
-            <Card><div className="stat"><span className="stat__label">Total income</span><span className="stat__value text-good">{money(income)}</span><span className="stat__foot">This month</span></div></Card>
-            <Card><div className="stat"><span className="stat__label">Total expenses</span><span className="stat__value">{money(expenses)}</span><span className="stat__foot">{monthTransactions.filter((t) => t.kind === 'expense').length} transactions</span></div></Card>
-            <Card><div className="stat"><span className="stat__label">Remaining</span><span className={`stat__value ${remaining < 0 ? 'text-danger' : ''}`}>{money(remaining)}</span><span className="stat__foot">Income minus expenses</span></div></Card>
-            <Card><div className="stat"><span className="stat__label">Monthly limit</span><span className="stat__value">{limit ? money(limit) : 'Not set'}</span><span className="stat__foot">{limit ? `${Math.round(spentPercent)}% used` : 'Set a budget below'}</span></div></Card>
-          </div>
-          <div className="grid grid--dashboard">
-            <div className="stack">
-              <Card title="Spending overview" subtitle={new Date(`${month}-02`).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })} icon={TrendingUp} action={<button type="button" className="card__link" onClick={() => setBudgetOpen(true)}>Edit limit</button>}>
-                <div className="finance-hero">
-                  <div className="stack" style={{ gap: 12 }}>
-                    <div><span className="muted small">Spent so far</span><div className="finance-hero__amount">{money(expenses)}</div></div>
-                    <ProgressBar value={spentPercent || (income ? clamp((expenses / income) * 100) : 0)} tone={overspent ? 'danger' : 'sage'} label={limit ? `of ${money(limit)} budget` : 'of income'} />
-                    {overspent && <div className="budget-warning"><TriangleAlert size={16} /> <span>You are <strong>{money(expenses - limit)}</strong> over your monthly limit.</span></div>}
-                    {!overspent && warning && <div className="budget-warning"><TriangleAlert size={16} /> <span>Approaching your limit — {money(Math.max(0, limit - expenses))} left.</span></div>}
-                  </div>
-                  <div className="finance-hero__ring" style={{ background: `conic-gradient(${overspent ? 'var(--danger)' : 'var(--sage)'} ${Math.min(100, spentPercent)}%, var(--surface-alt) 0)` }}>
-                    <span>{Math.round(spentPercent)}%<small>used</small></span>
-                  </div>
+        <div className="bento">
+          <Card className="span-4" title="Money in"><div className="figure text-good">{money(income)}</div></Card>
+          <Card className="span-4" title="Money out"><div className="figure">{money(expenses)}</div></Card>
+          <Card className="span-4 card--tint" title="In minus out"><div className={`figure ${remaining < 0 ? 'text-danger' : ''}`}>{money(remaining)}</div></Card>
+
+          <Card className="span-7" title="Where it went" action={<button type="button" className="card__link" onClick={() => setBudgetOpen(true)}>{limit ? 'Edit limit' : 'Set a limit'}</button>}>
+            {categoryTotals.length === 0 ? <EmptyState icon={Wallet} title="Nothing to break down yet" /> : (
+              <>
+                <div className="split-bar" aria-hidden="true">
+                  {categoryTotals.map((category) => <i key={category.id} style={{ flexGrow: category.total, background: category.color }} />)}
                 </div>
-              </Card>
-              <Card title="Recent transactions" subtitle="The latest money movement" icon={ArrowUpRight} action={<button type="button" className="card__link" onClick={() => setTab('transactions')}>View all</button>}>
-                <TransactionList transactions={[...monthTransactions].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 5)} me={me} partner={partner} onEdit={(tx) => openForm('expense', { item: tx })} />
-              </Card>
-            </div>
-            <div className="stack">
-              <Card title="Where it went" subtitle="By category, this month" icon={Wallet}>
-                {categoryTotals.length === 0 ? <EmptyState icon={Wallet} title="Nothing to break down yet" /> : (
-                  <div className="category-bars">
-                    {categoryTotals.map((category) => (
-                      <div className="category-bars__row" key={category.id}>
-                        <span className="small">{category.label}</span><strong className="small">{money(category.total)}</strong>
-                        <ProgressBar value={(category.total / Math.max(expenses, 1)) * 100} color={category.color} height={6} />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-              <Card title="Monthly comparison" subtitle="Last six months of spending" icon={TrendingUp}>
-                <div className="chart">
-                  {chart.map((item, index) => (
-                    <div className="chart__col" key={item.key} title={`${item.key}: ${money(item.total)}`}>
-                      <span className="chart__value">{item.total ? compactMoney(item.total) : ''}</span>
-                      <div className={`chart__bar ${index === chart.length - 1 ? '' : 'is-muted'}`} style={{ height: `${Math.max(3, (item.total / chartMax) * 110)}px` }} />
-                      <span className="chart__label">{item.key.slice(5)}m</span>
-                    </div>
+                <div className="split-list">
+                  {categoryTotals.map((category) => (
+                    <div key={category.id}><i className="dot" style={{ background: category.color }} /><span>{category.label}</span><small>{Math.round((category.total / Math.max(expenses, 1)) * 100)}%</small><strong>{money(category.total)}</strong></div>
                   ))}
                 </div>
-              </Card>
+              </>
+            )}
+          </Card>
+          <Card className="span-5" title="Six months of spending">
+            <div className="chart">
+              {chart.map((item, index) => (
+                <div className="chart__col" key={item.key} title={`${item.key}: ${money(item.total)}`}>
+                  <span className="chart__value">{item.total ? compactMoney(item.total) : ''}</span>
+                  <div className={`chart__bar ${index === chart.length - 1 ? '' : 'is-muted'}`} style={{ height: `${Math.max(2, (item.total / chartMax) * 78)}%` }} />
+                  <span className="chart__label">{formatDate(`${item.key}-01`, { month: 'short' })}</span>
+                </div>
+              ))}
             </div>
-          </div>
+          </Card>
+          <Card className="span-12" title="Latest" action={<button type="button" className="card__link" onClick={() => setTab('transactions')}>View all</button>}>
+            <TransactionList transactions={[...monthTransactions].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 5)} me={me} partner={partner} onEdit={(tx) => openForm('expense', { item: tx })} />
+          </Card>
         </div>
       )}
 
       {tab === 'transactions' && (
-        <Card title={`${monthTransactions.length} transactions`} subtitle={`${formatDate(`${month}-01`, { month: 'long', year: 'numeric' })}`} icon={ArrowUpRight}>
+        <Card title={`${monthTransactions.length} transactions`} subtitle={`${formatDate(`${month}-01`, { month: 'long', year: 'numeric' })}`}>
           <div className="row row--wrap" style={{ marginBottom: 14 }}>
             <div className="search-box"><Search size={16} /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search transactions…" /></div>
             <Tabs tabs={[{ id: 'all', label: 'All' }, { id: 'expense', label: 'Expenses' }, { id: 'income', label: 'Income' }]} active={filter} onChange={setFilter} />
@@ -237,11 +230,11 @@ export default function Budget() {
       {tab === 'budgets' && (
         <div className="grid grid--dashboard">
           <div className="stack">
-            <Card title="Monthly limit" subtitle={formatDate(`${month}-01`, { month: 'long', year: 'numeric' })} icon={Wallet} action={<button type="button" className="card__link" onClick={() => setBudgetOpen(true)}>Edit</button>}>
-              {limit ? <><div className="stat__value">{money(limit)}</div><div style={{ marginTop: 14 }}><ProgressBar value={spentPercent} label={`${money(expenses)} spent`} tone={overspent ? 'danger' : 'sage'} /></div></>
+            <Card title="Monthly limit" subtitle={formatDate(`${month}-01`, { month: 'long', year: 'numeric' })} action={<button type="button" className="card__link" onClick={() => setBudgetOpen(true)}>Edit</button>}>
+              {limit ? <><div className="figure" style={{ marginBottom: 16 }}>{money(limit)}</div><ProgressBar value={spentPercent} label={`${money(expenses)} spent`} tone={overspent ? 'danger' : warning ? 'amber' : 'sage'} /></>
                 : <EmptyState icon={Wallet} title="No limit set" message="Set a monthly spending limit to track progress." action={<Button size="sm" onClick={() => setBudgetOpen(true)}>Set limit</Button>} />}
             </Card>
-            <Card title="Spending by category" subtitle="Track each category against its budget" icon={TrendingUp}>
+            <Card title="Spending by category" subtitle="Track each category against its budget">
               {expenseCategories.filter((category) => budget?.categories?.[category.id]).length === 0 ? (
                 <EmptyState icon={Target} title="No category budgets" message="Add a limit for a category below." />
               ) : (
@@ -252,8 +245,8 @@ export default function Budget() {
                     const percent = clamp((spent / categoryLimit) * 100)
                     return (
                       <div className="category-bars__row" key={category.id}>
-                        <span className="small">{category.label}</span><strong className={`small ${spent > categoryLimit ? 'text-danger' : ''}`}>{money(spent)} / {money(categoryLimit)}</strong>
-                        <ProgressBar value={percent} color={category.color} height={6} />
+                        <span>{category.label}</span><strong className={spent > categoryLimit ? 'text-danger' : ''}>{money(spent)} / {money(categoryLimit)}</strong>
+                        <ProgressBar value={percent} color={category.color} />
                       </div>
                     )
                   })}
@@ -261,7 +254,7 @@ export default function Budget() {
               )}
             </Card>
           </div>
-          <Card title="Set category budget" subtitle="Give a category its own limit" icon={Target}>
+          <Card title="Set category budget" subtitle="Give a category its own limit">
             <form onSubmit={saveCategoryBudget} className="stack">
               <Field label="Category"><Select value={categoryBudget.category} onChange={(e) => setCategoryBudget((p) => ({ ...p, category: e.target.value }))}>{expenseCategories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</Select></Field>
               <Field label="Monthly amount (R)"><Input type="number" min="1" step="0.01" inputMode="decimal" value={categoryBudget.amount} onChange={(e) => setCategoryBudget((p) => ({ ...p, amount: e.target.value }))} placeholder="0.00" /></Field>
@@ -274,6 +267,7 @@ export default function Budget() {
       )}
 
       {tab === 'savings' && <SavingsTab />}
+      </div>
 
       <Modal open={budgetOpen} onClose={() => setBudgetOpen(false)} title="Monthly spending limit" size="sm">
         <form id="budget-quick" onSubmit={(e) => { e.preventDefault(); const value = e.currentTarget.elements.limit.value; if (!(Number(value) > 0)) { toast('Enter a valid limit', 'error'); return } patch(`households/${householdId}/budgets/${month}`, { limit: Number(value), month, updatedBy: me?.uid, updatedAt: stamp() }).then(() => { toast('Budget updated'); setBudgetOpen(false) }).catch((err) => toast(err.message, 'error')) }}>

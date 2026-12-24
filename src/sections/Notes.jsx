@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react'
 import {
-  CheckCheck, Heart, Lightbulb, ListChecks, MessageCircleHeart, NotebookPen,
+  CheckCheck, Lightbulb, ListChecks, NotebookPen,
   Pencil, Plus, Search, ShoppingBasket, Sparkles, Trash2,
 } from 'lucide-react'
 import { destroy, patch } from '../firebase/app'
 import { useApp } from '../lib/context'
-import { relativeTime } from '../lib/utils'
+import { capitalise, relativeTime } from '../lib/utils'
 import {
   Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, Input,
-  PageHeader, Tabs, useToast,
+  Stage, Tabs, useToast,
 } from '../components/UI'
 
 const REACTIONS = ['❤️', '👍', '😊', '🎉', '🙏']
@@ -31,16 +31,16 @@ function NoteCard({ note, onEdit, onDelete, mine }) {
 
   return (
     <>
-      <div className={`note-card ${!mine && !note.read ? 'is-unread' : ''}`} style={{ background: note.color || '#F7F4EE' }}>
-        <div className="row row--between">
-          <Badge tone={!mine && !note.read ? 'sage' : 'neutral'}><Icon size={12} />{category}</Badge>
-          {!mine && !note.read && <Badge tone="rose">New</Badge>}
+      <div className={`note-card note-tone ${!mine && !note.read ? 'is-unread' : ''}`} style={{ '--note': note.color || '#F7F4EE' }}>
+        <div className="note-card__top">
+          <span><Icon size={14} />{capitalise(category)}</span>
+          {!mine && !note.read && <Badge tone="solid">New</Badge>}
         </div>
         <div className="note-card__title">{note.title}</div>
         <div className="note-card__body">{note.body}</div>
         <div className="reaction-row">
           {REACTIONS.map((emoji) => (
-            <button type="button" key={emoji} className={`reaction ${(reactions[emoji] || []).includes(me?.uid) ? 'is-active' : ''}`} onClick={() => toggleReaction(emoji)} title={`React with ${emoji}`}>
+            <button type="button" key={emoji} className={`reaction ${(reactions[emoji] || []).length > 0 ? 'has-count' : ''} ${(reactions[emoji] || []).includes(me?.uid) ? 'is-active' : ''}`} onClick={() => toggleReaction(emoji)} title={`React with ${emoji}`}>
               {emoji} {(reactions[emoji] || []).length > 0 ? reactions[emoji].length : ''}
             </button>
           ))}
@@ -80,32 +80,29 @@ export default function Notes() {
 
   return (
     <>
-      <PageHeader title="Notes" subtitle={subtitles[tab]} actions={<Button icon={Plus} onClick={() => openForm(tab === 'from' ? 'note' : 'note', { initial: { kind: tab === 'to' ? 'partner' : tab === 'from' ? 'shared' : 'shared' } })}>Write a note</Button>} />
-      <div className="note-toolbar">
+      <Stage title="Notes" subtitle={subtitles[tab]} actions={
+        <>
+          <div className="search-box"><Search size={17} /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notes…" aria-label="Search notes" /></div>
+          <Button variant="pop" icon={Plus} onClick={() => openForm('note', { initial: { kind: tab === 'to' ? 'partner' : 'shared' } })}>Write a note</Button>
+        </>
+      }>
         <Tabs tabs={[
-          { id: 'shared', label: 'Shared notes', icon: NotebookPen, count: shared.length },
-          { id: 'to', label: 'For my partner', icon: MessageCircleHeart, count: toPartner.length },
-          { id: 'from', label: 'From my partner', icon: Heart, count: unread || undefined },
+          { id: 'shared', label: 'Shared', count: shared.length },
+          { id: 'to', label: `For ${partner?.name?.split(' ')[0] || 'my partner'}`, count: toPartner.length },
+          { id: 'from', label: `From ${partner?.name?.split(' ')[0] || 'my partner'}`, count: unread ? `${unread} new` : fromPartner.length },
         ]} active={tab} onChange={setTab} />
-        <div className="search-box"><Search size={16} /><Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notes…" aria-label="Search notes" /></div>
-      </div>
-      <div className="grid grid--3">
-        <button type="button" className="note-card" style={{ background: 'var(--surface)', borderStyle: 'dashed', minHeight: 160, justifyContent: 'center', alignItems: 'center' }} onClick={() => openForm('note', { initial: { kind: tab === 'to' ? 'partner' : 'shared' } })}>
-          <span className="empty-state__icon"><Plus size={22} /></span>
-          <strong style={{ fontFamily: 'var(--font)', fontSize: 13 }}>Write a new {tab === 'shared' ? 'shared note' : 'note'}</strong>
-          <span className="tiny muted">Click to open the editor</span>
-        </button>
+      </Stage>
+      <div className="sheet note-wall">
         {filtered.map((note) => <NoteCard key={note.id} note={note} mine={tab !== 'from'} onEdit={(item) => openForm('note', { item })} onDelete={async (item) => {
           try { await destroy(`households/${householdId}/notes/${item.id}`); toast('Note deleted') }
           catch (err) { toast(err.message, 'error') }
         }} />)}
+        {filtered.length === 0 && (
+          <Card className="note-wall__empty">
+            <EmptyState icon={NotebookPen} title={search ? 'No notes match your search' : 'No notes here yet'} message={search ? 'Try a different word.' : `Your ${titles[tab].charAt(0).toLowerCase()}${titles[tab].slice(1)} will appear here.`} />
+          </Card>
+        )}
       </div>
-      {filtered.length === 0 && (
-        <Card style={{ marginTop: 18 }}>
-          <EmptyState icon={NotebookPen} title={search ? 'No notes match your search' : `No notes here yet`} message={search ? 'Try a different word.' : `Your ${titles[tab].toLowerCase()} will appear here.`} />
-        </Card>
-      )}
-      <div className="row" style={{ marginTop: 20, gap: 8 }}><span className="tiny muted">Tip:</span><span className="tiny muted">Colour-coded notes make the important ones easy to spot.</span></div>
     </>
   )
 }
